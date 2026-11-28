@@ -27,6 +27,11 @@ _scan_task = None
 _DELAY = float(os.getenv("DEDUP_DELAY", "1.1"))  # Telegram: bitta chatga ~1 xabar/soniya
 
 
+def off() -> bool:
+    """Egasi avto-o'chirishni o'chirib qo'yganmi (/avtoochirish)."""
+    return bool(store.settings.get("dedup_off"))
+
+
 def _st() -> dict:
     s = store.settings.setdefault("dedup", {})
     s.setdefault("posts", {})     # design_id -> [{"ids": [...], "t": unix}]
@@ -68,6 +73,12 @@ async def after_post(design_id, ids):
     if not config.ROTATION or not ids:
         return
     s = _st()
+    if off():  # avto-o'chirish o'chiq: eski post qoladi, faqat yangisini eslab qolamiz
+        lst = s["posts"].setdefault(design_id, [])
+        lst.append({"ids": list(ids), "t": time.time()})
+        del lst[:-20]
+        store.save()
+        return
     now = time.time()
     failed = []
     for c in s["posts"].get(design_id, []):
@@ -86,7 +97,7 @@ async def after_post(design_id, ids):
 async def sweep():
     """Zaxira rejim: eski postlarni o'chirib bo'lmasa — har bir post 46 soatdan keyin o'chadi."""
     s = _st()
-    if s.get("old_ok") is True:
+    if s.get("old_ok") is True or off():
         return
     now = time.time()
     changed = False
@@ -279,7 +290,7 @@ async def auto_clean_once():
     """Yangi o'rnatilgandan keyin bir marta: eski dublikatlarni tozalaydi."""
     # birinchi avto-post chiqishini kutamiz — shunda guruhdagi eng oxirgi xabar raqami ma'lum bo'ladi
     for _ in range(36 * 60):
-        if not config.ROTATION or _st().get("scan_done"):
+        if not config.ROTATION or _st().get("scan_done") or off():
             return
         if _st()["posts"]:
             start_clean()

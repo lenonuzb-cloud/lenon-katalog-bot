@@ -344,6 +344,10 @@ async def on_startup(app):
         asyncio.get_event_loop().create_task(ibox.loop())
         import ibox_import
         asyncio.get_event_loop().create_task(ibox_import.run())
+    if config.ROTATION and not store.settings.get("dedup_off_v1"):
+        store.settings["dedup_off_v1"] = 1
+        store.settings["dedup_off"] = True  # egasi so'radi (29.11): eski postlar avto-o'chirilmasin
+        store.save()
     if config.ROTATION:
         import dedup
         asyncio.get_event_loop().create_task(dedup.auto_clean_once())

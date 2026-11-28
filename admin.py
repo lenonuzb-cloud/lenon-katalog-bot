@@ -456,6 +456,15 @@ async def on_menu(uid, text):
                 await bot.send(uid, "🔎 Endi guruhdagi eski postlarning o'zidan to'liq jadvallarni qidiraman. "
                                     "Bu 30–40 daqiqa oladi, tugagach shu yerga yozaman. Bu chatda bir zum paydo "
                                     "bo'lib yo'qolayotgan xabarlar — tekshiruv, e'tibor bermang.")
+    elif cmd == "/avtoochirish" and config.ROTATION:
+        import dedup
+        st_ = store.settings
+        st_["dedup_off"] = not dedup.off()
+        store.save()
+        await bot.send(uid, ("⏸ Avto-o'chirish o'chirildi: tovar qayta chiqqanda eski posti guruhda qoladi."
+                             if dedup.off() else
+                             "▶️ Avto-o'chirish yoqildi: tovar qayta chiqqanda eski posti o'chadi.")
+                       + "\nYana o'zgartirish: /avtoochirish")
     elif cmd == "/tozala" and config.ROTATION:
         import dedup
         if dedup.start_clean():
@@ -1773,6 +1782,7 @@ async def sync_menu_buttons():
                        {"command": "tiklash", "description": "Qisqarib qolgan jadvallarni eski botdan tiklash"},
                        {"command": "ibox", "description": "iBox: qoldiq, narx va rasmlarni olish"},
                        {"command": "tozala", "description": "Guruhdagi dublikat postlarni o'chirish"},
+                       {"command": "avtoochirish", "description": "Eski postlarni avto-o'chirishni yoqish/o'chirish"},
                        {"command": "navbat", "description": "Avto-aylantirish holati"},
                        {"command": "aylantir", "description": "Navbatdagi tovarni hozir guruhga joylash"},
                        {"command": "guruhga", "description": "Tanlangan tovarni hozir joylash (/guruhga SR95)"}]
