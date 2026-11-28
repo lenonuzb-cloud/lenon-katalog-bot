@@ -342,6 +342,8 @@ async def on_startup(app):
     if config.LENONUZ:
         import ibox
         asyncio.get_event_loop().create_task(ibox.loop())
+        import ibox_import
+        asyncio.get_event_loop().create_task(ibox_import.run())
     if config.ROTATION:
         import dedup
         asyncio.get_event_loop().create_task(dedup.auto_clean_once())
