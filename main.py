@@ -72,7 +72,11 @@ async def backup_to_telegram(data: bytes):
 
 
 async def restore_from_telegram():
-    """Natija: True — tiklandi; False — zaxira umuman yo'q; None — zaxira bor-yo'qligini aniqlab bo'lmadi (xato)."""
+    """Natija: True — tiklandi; False — zaxira umuman yo'q; None — zaxira bor-yo'qligini aniqlab bo'lmadi (xato).
+
+    Mahkamlangan zaxira xabari har safar tahrirlanadi (editMessageMedia). getChat ba'zan xabarning ESKI
+    holatini (eski faylni) qaytaradi — shunda katalog orqaga qaytib qolardi (o'chirilganlar qaytib chiqardi).
+    Shuning uchun xabarni o'zimizga forward qilib, uning HOZIRGI faylini olamiz va eng yangi zaxirani tanlaymiz."""
     owner = store.settings.get("owner_id") or OWNER_ID
     if not owner:
         return False
@@ -81,14 +85,37 @@ async def restore_from_telegram():
         try:
             chat = await bot.call("getChat", chat_id=owner)
             pm = chat.get("pinned_message") or {}
-            doc = pm.get("document")
-            if not doc or not doc.get("file_name", "").endswith(".json"):
+            docs = []
+            pid = pm.get("message_id")
+            if pid:
+                try:
+                    fm = await bot.call("forwardMessage", chat_id=owner, from_chat_id=owner, message_id=pid,
+                                        disable_notification=True)
+                    if fm.get("document"):
+                        docs.append(fm["document"])
+                    await bot.safe_delete(owner, fm["message_id"])
+                except TelegramError as e:
+                    log.warning("zaxira xabarini forward qilib bo'lmadi: %s", e)
+            if pm.get("document"):
+                docs.append(pm["document"])
+            docs = [d for d in docs if d.get("file_name", "").endswith(".json")]
+            if not docs:
                 return False
-            data = await bot.download(doc["file_id"])
-            if store.load_bytes(data):
-                log.info("Katalog Telegram'dagi zaxiradan tiklandi")
+            best, best_t = None, -1.0
+            for doc in docs:
+                try:
+                    data = await bot.download(doc["file_id"])
+                    t = float(json.loads(data.decode("utf-8")).get("saved_at") or 0)
+                except Exception as e:  # noqa
+                    last = str(e)
+                    continue
+                if t > best_t:
+                    best, best_t = data, t
+            if best is not None and store.load_bytes(best):
+                log.info("Katalog Telegram'dagi zaxiradan tiklandi (saqlangan: %s)", best_t)
+                store.restored_from = "Telegram zaxirasi"
                 return True
-            last = "zaxira fayli o'qilmadi"
+            last = last or "zaxira fayli o'qilmadi"
         except Exception as e:  # noqa
             last = str(e)
         log.warning("Zaxiradan tiklash urinish %d: %s", attempt + 1, last)
@@ -204,6 +231,7 @@ async def on_startup(app):
         gst = await gitzaxira.fetch()
         if gst and (not res or float(gst.get("saved_at") or 0) > float(store.s.get("saved_at") or 0)):
             store.load_bytes(json.dumps(gst, ensure_ascii=False).encode("utf-8"))
+            store.restored_from = "GitHub zaxirasi"
             log.info("Katalog GitHub zaxirasidan tiklandi")
             res = True
         if not res:
@@ -342,8 +370,6 @@ async def on_startup(app):
     if config.LENONUZ:
         import ibox
         asyncio.get_event_loop().create_task(ibox.loop())
-        import ibox_import
-        asyncio.get_event_loop().create_task(ibox_import.run())
     if config.ROTATION and not store.settings.get("dedup_off_v1"):
         store.settings["dedup_off_v1"] = 1
         store.settings["dedup_off"] = True  # egasi so'radi (29.11): eski postlar avto-o'chirilmasin
@@ -389,7 +415,14 @@ async def on_startup(app):
     owner = store.settings.get("owner_id")
     if owner:
         try:
-            await bot.send(owner, "🟢 Bot ishga tushdi.", disable_notification=True)
+            src = getattr(store, "restored_from", "")
+            when = ""
+            try:
+                when = datetime.fromtimestamp(float(store.s.get("saved_at") or 0), config.TZ).strftime("%d.%m %H:%M")
+            except Exception:  # noqa
+                pass
+            await bot.send(owner, "🟢 Bot ishga tushdi." + (f"\n<i>Katalog: {src}dan ({when} holati)</i>" if src else ""),
+                           disable_notification=True)
         except TelegramError:
             pass
 
