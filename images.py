@@ -158,10 +158,22 @@ def add_label(im: Image.Image, lines: list) -> Image.Image:
     return im.convert("RGB")
 
 
+def has_logo(im: Image.Image) -> bool:
+    """Rasmda LENON logosi allaqachon bormi (tepasining o'rtasida tilla rangli yozuv)."""
+    im = im.convert("RGB")
+    W, H = im.size
+    box = im.crop((int(W * 0.2), 0, int(W * 0.8), int(H * 0.25))).resize((240, 100))
+    px = list(box.getdata())
+    gold = sum(1 for r, g, b in px if r > 150 and 95 < g < 215 and b < 110 and 15 < r - g < 110 and r - b > 90)
+    r = gold / len(px)
+    return 0.012 < r < 0.35  # juda ko'p tilla — bu mahsulotning o'z rangi, logo emas
+
+
 def process(data: bytes, logo: bool = True, label: list | None = None) -> bytes:
-    """1 + 2-agent birga: format -> logo -> (mahsulot yozuvi) -> JPEG."""
+    """1 + 2-agent birga: format -> logo -> (mahsulot yozuvi) -> JPEG.
+    Rasmda logo allaqachon bo'lsa — ustidan ikkinchisi qo'yilmaydi."""
     im = fix_format(data)
-    if logo:
+    if logo and not (config.LENONUZ and has_logo(im)):
         im = add_logo(im)
     if label:
         im = add_label(im, label)

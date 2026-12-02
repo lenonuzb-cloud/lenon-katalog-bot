@@ -209,6 +209,19 @@ async def admin_action(request):
         elif a == "week_set":
             import schedule
             schedule.set_day(int(body["day"]), list(body.get("ids") or []))
+        elif a == "photos_set" and config.LENONUZ:
+            # jadval rasmlarini tanlash/tartiblash: faqat shu jadvalda bor rasmlar qoldiriladi
+            d = store.designs.get(body["design"])
+            if not d:
+                return web.json_response({"ok": False, "error": "Dizayn topilmadi"}, status=400)
+            have = set(d.get("photos") or []) | {it.get("photo") for c in d["categories"] for it in c["items"] if it.get("photo")}
+            new = [f for f in dict.fromkeys(body.get("photos") or []) if f in have]
+            if not new:
+                return web.json_response({"ok": False, "error": "Kamida bitta rasm qolsin"}, status=400)
+            d["photos"] = new[:20]
+            store.save()
+            import publisher
+            publisher.queue_update(d["id"])
         elif a == "post_now":
             if not config.ROTATION:
                 return web.json_response({"ok": False, "error": "Bu guruhda ishlamaydi"}, status=400)
