@@ -222,6 +222,13 @@ async def admin_action(request):
             store.save()
             import publisher
             publisher.queue_update(d["id"])
+        elif a == "post_all" and config.ROTATION:
+            import rotation
+            if body.get("pause"):
+                store.settings["rot_paused"] = True
+                store.save()
+            if not rotation.start_post_all(user["id"]):
+                return web.json_response({"ok": False, "error": "Joylash allaqachon ketyapti"}, status=400)
         elif a == "post_now":
             if not config.ROTATION:
                 return web.json_response({"ok": False, "error": "Bu guruhda ishlamaydi"}, status=400)

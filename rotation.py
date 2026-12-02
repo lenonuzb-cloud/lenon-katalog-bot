@@ -4,6 +4,7 @@ Har kuni 08:00–22:00 (Toshkent vaqti), har soat boshida navbatdagi tovar guruh
 rasm + jadval (nomi, kodi, soni, narxi) + agent tugmalari + «📒 Katalog» tugmasi.
 Navbat ketma-ket: chiqqan tovar navbat oxiriga o'tadi. Yangi tovarlar navbat oxiriga qo'shiladi.
 /aylantir — navbatdagisini hozir joylaydi, /navbat — holat."""
+import asyncio
 import logging
 from datetime import datetime
 
@@ -99,6 +100,8 @@ async def tick():
     """Fon tsiklidan har daqiqada chaqiriladi: kerakli soat bo'lsa — bitta post."""
     if not config.ROTATION or not store.settings.get("group_id"):
         return
+    if store.settings.get("rot_paused"):
+        return  # egasi aylanmani to'xtatgan (/aylanma bilan qayta yoqiladi)
     import dedup
     try:
         await dedup.sweep()
@@ -228,3 +231,54 @@ async def pin_once():
                        + "\n".join("• " + publisher.esc(t) for t in done)
                        + "\n\nQolmadi/keldi belgilasangiz — qadalgan post o'zi yangilanadi.\n"
                          "Boshqa tovarni qadash: /qada nomi · aylantirishga qaytarish: /qadama nomi")
+
+
+_all_task = None
+
+
+def all_running() -> bool:
+    return bool(_all_task and not _all_task.done())
+
+
+def start_post_all(uid) -> bool:
+    """Katalogdagi hamma tovarni katalog tartibida guruhga birma-bir joylaydi (fon rejimida)."""
+    global _all_task
+    if all_running():
+        return False
+    _all_task = asyncio.get_event_loop().create_task(_post_all(uid))
+    return True
+
+
+async def _post_all(uid):
+    import naborlar
+    ids = []
+    for s in store.s["sections"]:
+        for d in store.designs_in(s["key"]):
+            if d.get("deleted") or d.get("pinned"):
+                continue
+            if naborlar.is_whole(d) and not d.get("in_stock", True):
+                continue  # butunlay tugagan nabor
+            ids.append(d["id"])
+    done, errs = 0, []
+    try:
+        await bot.send(uid, f"📤 Hamma tovarlar guruhga joylanmoqda: {len(ids)} ta. Taxminan {max(1, len(ids) * 4 // 60)} daqiqa.")
+    except Exception:  # noqa
+        pass
+    for did in ids:
+        try:
+            await post_design(did, "hammasi birdan")
+            done += 1
+        except Exception as e:  # noqa
+            errs.append(f"{store.designs[did]['title']}: {e}")
+            if "Too Many Requests" in str(e):
+                await asyncio.sleep(40)
+        await asyncio.sleep(4)  # Telegram: guruhga daqiqasiga ~20 xabar
+    txt = f"✅ Joylab bo'lindi: {done} ta tovar."
+    if errs:
+        txt += "\n\n⚠️ Joylanmadi:\n" + "\n".join(errs[:20])
+    if store.settings.get("rot_paused"):
+        txt += "\n\n⏸ Avto-aylanma to'xtatilgan. Yangi tovarlarni qo'shib bo'lgach /aylanma deb yozing."
+    try:
+        await bot.send(uid, txt)
+    except Exception:  # noqa
+        pass

@@ -456,6 +456,16 @@ async def on_menu(uid, text):
                 await bot.send(uid, "🔎 Endi guruhdagi eski postlarning o'zidan to'liq jadvallarni qidiraman. "
                                     "Bu 30–40 daqiqa oladi, tugagach shu yerga yozaman. Bu chatda bir zum paydo "
                                     "bo'lib yo'qolayotgan xabarlar — tekshiruv, e'tibor bermang.")
+    elif cmd == "/aylanma" and config.ROTATION:
+        st_ = store.settings
+        st_["rot_paused"] = not st_.get("rot_paused")
+        store.save()
+        await bot.send(uid, "⏸ Avto-aylanma to'xtatildi: guruhga o'zi post chiqarmaydi.\nQayta yoqish: /aylanma"
+                       if st_["rot_paused"] else "▶️ Avto-aylanma yoqildi: postlar yana jadval bo'yicha chiqadi.\nTo'xtatish: /aylanma")
+    elif cmd == "/hammasi" and config.ROTATION:
+        import rotation
+        if not rotation.start_post_all(uid):
+            await bot.send(uid, "Joylash allaqachon ketyapti — tugashini kuting.")
     elif cmd == "/avtoochirish" and config.ROTATION:
         import dedup
         st_ = store.settings
@@ -1782,6 +1792,8 @@ async def sync_menu_buttons():
                        {"command": "tiklash", "description": "Qisqarib qolgan jadvallarni eski botdan tiklash"},
                        {"command": "ibox", "description": "iBox: qoldiq, narx va rasmlarni olish"},
                        {"command": "tozala", "description": "Guruhdagi dublikat postlarni o'chirish"},
+                       {"command": "aylanma", "description": "Avto-aylanmani to'xtatish / yoqish"},
+                       {"command": "hammasi", "description": "Hamma tovarlarni guruhga birdan joylash"},
                        {"command": "avtoochirish", "description": "Eski postlarni avto-o'chirishni yoqish/o'chirish"},
                        {"command": "navbat", "description": "Avto-aylantirish holati"},
                        {"command": "aylantir", "description": "Navbatdagi tovarni hozir guruhga joylash"},
