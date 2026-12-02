@@ -123,6 +123,31 @@ async def restore_from_telegram():
     return None
 
 
+async def refresh_from_backup_msg() -> bool:
+    """Bazadagi backup_msg_id xabarining hozirgi faylini o'qiydi; u yuklangan bazadan yangiroq bo'lsa — o'shani oladi."""
+    owner = store.settings.get("owner_id") or OWNER_ID
+    mid = store.settings.get("backup_msg_id")
+    if not owner or not mid:
+        return False
+    fm = await bot.call("forwardMessage", chat_id=owner, from_chat_id=owner, message_id=mid,
+                        disable_notification=True)
+    try:
+        doc = fm.get("document") or {}
+        if not str(doc.get("file_name", "")).endswith(".json"):
+            return False
+        data = await bot.download(doc["file_id"])
+        t = float(json.loads(data.decode("utf-8")).get("saved_at") or 0)
+        cur = float(store.s.get("saved_at") or 0)
+        log.info("Zaxira xabari: %s, yuklangan baza: %s", t, cur)
+        if t > cur and store.load_bytes(data):
+            store.restored_from = "Telegram zaxirasi"
+            log.info("Katalog Telegram zaxira xabaridan (eng yangisi) tiklandi")
+            return True
+        return False
+    finally:
+        await bot.safe_delete(owner, fm["message_id"])
+
+
 # ---------------- fon ishlari ----------------
 async def background():
     last_ping = 0
@@ -234,6 +259,13 @@ async def on_startup(app):
             store.restored_from = "GitHub zaxirasi"
             log.info("Katalog GitHub zaxirasidan tiklandi")
             res = True
+        # Eng ishonchli yo'l: bazada yozilgan zaxira xabarini (backup_msg_id) forward qilib, uning HOZIRGI faylini olamiz.
+        # getChat'dagi «mahkamlangan xabar» boshqa xabar bo'lib qolsa ham, eng yangi zaxira shu yerda turadi.
+        try:
+            if await refresh_from_backup_msg():
+                res = True
+        except Exception as e:  # noqa
+            log.warning("zaxira xabaridan tekshirish: %s", e)
         if not res:
             store.import_initial()
             store.settings["fresh_import"] = True
