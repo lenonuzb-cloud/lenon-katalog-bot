@@ -88,6 +88,7 @@ class Store:
             if "designs" not in st:
                 return False
             self.s = st
+            self.source_saved_at = float(st.get("saved_at") or 0)  # fayldagi asl vaqt (save() uni yangilab yuboradi)
             self._upgrade()
             self.s["settings"].pop("fresh_import", None)
             self.save(backup=False)

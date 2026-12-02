@@ -137,7 +137,7 @@ async def refresh_from_backup_msg() -> bool:
             return False
         data = await bot.download(doc["file_id"])
         t = float(json.loads(data.decode("utf-8")).get("saved_at") or 0)
-        cur = float(store.s.get("saved_at") or 0)
+        cur = float(getattr(store, "source_saved_at", 0) or 0)
         log.info("Zaxira xabari: %s, yuklangan baza: %s", t, cur)
         if t > cur and store.load_bytes(data):
             store.restored_from = "Telegram zaxirasi"
@@ -254,7 +254,7 @@ async def on_startup(app):
         # GitHub'dagi zaxira Telegram'dagisidan yangiroq bo'lsa — o'shani olamiz
         import gitzaxira
         gst = await gitzaxira.fetch()
-        if gst and (not res or float(gst.get("saved_at") or 0) > float(store.s.get("saved_at") or 0)):
+        if gst and (not res or float(gst.get("saved_at") or 0) > float(getattr(store, "source_saved_at", 0) or 0)):
             store.load_bytes(json.dumps(gst, ensure_ascii=False).encode("utf-8"))
             store.restored_from = "GitHub zaxirasi"
             log.info("Katalog GitHub zaxirasidan tiklandi")
