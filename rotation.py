@@ -240,28 +240,30 @@ def all_running() -> bool:
     return bool(_all_task and not _all_task.done())
 
 
-def start_post_all(uid) -> bool:
-    """Katalogdagi hamma tovarni katalog tartibida guruhga birma-bir joylaydi (fon rejimida)."""
+def start_post_all(uid, only=None) -> bool:
+    """Katalogdagi hamma (yoki belgilangan) tovarni katalog tartibida guruhga birma-bir joylaydi (fon rejimida)."""
     global _all_task
     if all_running():
         return False
-    _all_task = asyncio.get_event_loop().create_task(_post_all(uid))
+    _all_task = asyncio.get_event_loop().create_task(_post_all(uid, set(only) if only else None))
     return True
 
 
-async def _post_all(uid):
+async def _post_all(uid, only=None):
     import naborlar
     ids = []
     for s in store.s["sections"]:
         for d in store.designs_in(s["key"]):
-            if d.get("deleted") or d.get("pinned"):
+            if d.get("deleted") or (only is None and d.get("pinned")):
+                continue
+            if only is not None and d["id"] not in only:
                 continue
             if naborlar.is_whole(d) and not d.get("in_stock", True):
                 continue  # butunlay tugagan nabor
             ids.append(d["id"])
     done, errs = 0, []
     try:
-        await bot.send(uid, f"📤 Hamma tovarlar guruhga joylanmoqda: {len(ids)} ta. Taxminan {max(1, len(ids) * 4 // 60)} daqiqa.")
+        await bot.send(uid, f"📤 {'Belgilangan' if only else 'Hamma'} tovarlar guruhga joylanmoqda: {len(ids)} ta. Taxminan {max(1, len(ids) * 4 // 60)} daqiqa.")
     except Exception:  # noqa
         pass
     for did in ids:

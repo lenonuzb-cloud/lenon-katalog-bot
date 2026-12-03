@@ -236,6 +236,13 @@ async def admin_action(request):
                 store.save()
             if not rotation.start_post_all(user["id"]):
                 return web.json_response({"ok": False, "error": "Joylash allaqachon ketyapti"}, status=400)
+        elif a == "post_selected" and config.ROTATION:
+            import rotation
+            ids = [x for x in (body.get("designs") or []) if x in store.designs]
+            if not ids:
+                return web.json_response({"ok": False, "error": "Tovar belgilanmagan"}, status=400)
+            if not rotation.start_post_all(user["id"], ids):
+                return web.json_response({"ok": False, "error": "Joylash allaqachon ketyapti — tugashini kuting"}, status=400)
         elif a == "post_now":
             if not config.ROTATION:
                 return web.json_response({"ok": False, "error": "Bu guruhda ishlamaydi"}, status=400)

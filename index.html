@@ -205,6 +205,13 @@ main{padding-bottom:110px}
 .seg button.on{border-color:var(--gold2);color:var(--gold-dark);background:#fffaf0}
 .pk-row.have{opacity:.55;background:var(--bg2)}
 .pk-row.have input{accent-color:#9a9a9a}
+.card.picked{outline:3px solid var(--gold);outline-offset:-3px}
+.card .pick{position:absolute;top:10px;left:10px;z-index:3;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.92);border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font:700 17px sans-serif;color:#fff}
+.card.picked .pick{background:var(--gold)}
+#selbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:none;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+#selbar button{border:0;border-radius:12px;padding:13px 12px;font:600 15px inherit}
+#selbar .go{flex:1;background:var(--gold);color:#fff}
+#selbar .no{background:var(--ivory);color:var(--text)}
 </style>
 </head>
 <body>
@@ -214,6 +221,7 @@ main{padding-bottom:110px}
   <div class="tabs" id="tabs"></div>
 </header>
 <main id="main"><div class="loading">Yuklanmoqda…</div></main>
+<div id="selbar"><button class="no" id="selall">Hammasi</button><button class="go" id="selgo">📤 Guruhga joylash</button><button class="no" id="selno">✕</button></div>
 
 <div class="sheet-bg" id="sheetbg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
@@ -263,6 +271,7 @@ async function load(){
     try{ const m = await (await fetch("/api/me",{headers:{"X-Init-Data":initData}})).json(); ADMIN = !!m.admin; }catch(e){}
   }
   $("#adm").style.display = ADMIN ? "inline-block" : "none";
+  bindSelBar();
   $("#adm").onclick = adminPanel;
   siteTrack("Katalog ochildi"); setInterval(() => { if (!document.hidden) siteTrack(""); }, 60000);
   let sp = tg && tg.initDataUnsafe ? tg.initDataUnsafe.start_param : null;
@@ -453,7 +462,8 @@ function sectionView(key){
       <button class="newdz" id="newdz" data-sec="${sec.key}" style="flex:1;margin:0">➕ Yangi qo'shish</button>
       <button class="newdz" id="newsec" data-sec="${sec.key}" style="flex:1;margin:0">🗂 Yangi bo'lim</button>
       <button class="newdz" id="secdays" data-sec="${sec.key}" style="flex:none;width:52px;margin:0" aria-label="Haftalik kunlar">📅</button>
-      <button class="newdz" id="secset" data-sec="${sec.key}" style="flex:none;width:52px;margin:0" aria-label="Bo'lim sozlamalari">⚙️</button></div>`;
+      <button class="newdz" id="secset" data-sec="${sec.key}" style="flex:none;width:52px;margin:0" aria-label="Bo'lim sozlamalari">⚙️</button></div>
+      <button class="newdz" id="selmode" style="margin:-6px 0 18px">${SEL?"✕ Belgilashni tugatish":"☑️ Belgilab guruhga joylash"}</button>`;
   if (CAT.layout==="table") return add + `<div class="grid two">${sec.designs.map(d=>cardHtml(d,true)).join("")}</div>`;
   return add + `<div class="grid">${sec.designs.map(d=>cardHtml(d,false)).join("")}</div>`;
 }
@@ -476,22 +486,47 @@ function naborView(key){
   if (t.items) h += `<div class="compo">${t.items.map(x=>`<span>${esc(x[0])} <b>${esc(x[1])}</b></span>`).join("")}</div>`;
   return h + `<div class="grid two">${s.designs.map(d=>cardHtml(d,true)).join("")}</div>`;
 }
+let SEL = null;   // belgilash rejimi: tanlangan dizaynlar (bo'limdan bo'limga o'tganda ham saqlanadi)
+function pickMark(d){ return SEL ? `<span class="pick">${SEL.has(d.id)?"✓":""}</span>` : ""; }
+function updSelBar(){
+  const b = $("#selbar"); if (!b) return;
+  b.style.display = SEL ? "flex" : "none";
+  if (SEL) $("#selgo").textContent = `📤 Guruhga joylash (${SEL.size})`;
+}
 function cardHtml(d, small){
   const st = designBadgeState(d);
   const n = d.categories.reduce((a,c)=>a+c.items.length,0);
   const ph = d.photos.length ? `<div class="ph" data-bg="${img(d.photos[0], small?400:900)}">${badges(st)}</div>`
                              : `<div class="ph empty">${esc(d.title.split(" ").pop())}${badges(st)}</div>`;
   const sub = n ? `${n} ta mahsulot` : (d.note ? esc(d.note.split("\n")[0]).slice(0,40) : (d.in_stock ? "Mavjud" : "Qolmadi"));
-  if (small) return `<button class="card sm ${d.in_stock?"":"out"}" data-id="${d.id}">${ph}<div class="info"><div class="t">${esc(d.title)}</div><div class="s">${sub}</div></div></button>`;
-  return `<button class="card ${d.in_stock?"":"out"}" data-id="${d.id}">${ph}<div class="info"><div class="t">${esc(d.title)}</div><div class="meta"><span class="s">${sub}</span><span class="go">Ko'rish →</span></div></div></button>`;
+  if (small) return `<button class="card sm ${d.in_stock?"":"out"} ${SEL&&SEL.has(d.id)?"picked":""}" data-id="${d.id}">${pickMark(d)}${ph}<div class="info"><div class="t">${esc(d.title)}</div><div class="s">${sub}</div></div></button>`;
+  return `<button class="card ${d.in_stock?"":"out"} ${SEL&&SEL.has(d.id)?"picked":""}" data-id="${d.id}">${pickMark(d)}${ph}<div class="info"><div class="t">${esc(d.title)}</div><div class="meta"><span class="s">${sub}</span><span class="go">Ko'rish →</span></div></div></button>`;
 }
 function bindCards(){
   const nd = $("#newdz"); if (nd) nd.onclick = () => newDesignSheet(nd.dataset.sec);
   const ns = $("#newsec"); if (ns) ns.onclick = () => newSectionSheet(ns.dataset.sec);
   const ss = $("#secset"); if (ss) ss.onclick = () => sectionSettings(ss.dataset.sec);
   const sd = $("#secdays"); if (sd) sd.onclick = () => sectionDaysSheet(sd.dataset.sec);
-  document.querySelectorAll(".card[data-id]").forEach(c => c.onclick = () => go({name:"design", id:c.dataset.id}));
+  document.querySelectorAll(".card[data-id]").forEach(c => c.onclick = () => {
+    if (SEL){ const id = c.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id);
+      c.classList.toggle("picked", SEL.has(id)); c.querySelector(".pick").textContent = SEL.has(id) ? "✓" : ""; updSelBar(); return; }
+    go({name:"design", id:c.dataset.id}); });
   document.querySelectorAll(".card[data-nab]").forEach(c => c.onclick = () => go({name:"nabor", key:c.dataset.nab}));
+  const sm = $("#selmode"); if (sm) sm.onclick = () => { SEL = SEL ? null : new Set(); render(); };
+  updSelBar();
+}
+function bindSelBar(){
+  $("#selno").onclick = () => { SEL = null; render(); updSelBar(); };
+  $("#selall").onclick = () => { if (!SEL) return;
+    document.querySelectorAll(".card[data-id]").forEach(c => SEL.add(c.dataset.id)); render(); };
+  $("#selgo").onclick = () => {
+    if (!SEL || !SEL.size){ toast("Avval tovarlarni belgilang", true); return; }
+    const ids = [...SEL];
+    confirmDo(`Belgilangan ${ids.length} ta tovar guruhga joylansinmi?`, async () => {
+      if (await act({action:"post_selected", designs:ids}, `📤 ${ids.length} ta tovar joylanmoqda — tugagach bot xabar beradi`)){
+        SEL = null; render(); updSelBar(); }
+    });
+  };
 }
 
 function heroHtml(d, sec){
