@@ -357,19 +357,27 @@ async def admin_photo(request):
                        chat_id=str(owner), disable_notification="true")
     fid = m["photo"][-1]["file_id"]
     await bot.safe_delete(owner, m["message_id"])
-    raw_fid = None
-    try:  # asl rasmni ham saqlab qo'yamiz — keyin qayta tayyorlash uchun
-        m2 = await bot.call("sendDocument", files={"document": ("asl.jpg", raw, "image/jpeg")},
-                            chat_id=str(owner), disable_notification="true", disable_content_type_detection="true")
-        raw_fid = m2["document"]["file_id"]
-        await bot.safe_delete(owner, m2["message_id"])
-    except Exception:  # noqa
-        pass
     try:
-        ops.set_item_photo(design_id, item_id, fid, raw=raw_fid)
+        ops.set_item_photo(design_id, item_id, fid)
     except ops.OpError as e:
         return web.json_response({"ok": False, "error": str(e)}, status=400)
+    asyncio.create_task(_save_raw(owner, design_id, item_id, fid, raw))  # javobni kutdirmaslik uchun fonda
     return web.json_response({"ok": True, "catalog": store.public_catalog()})
+
+
+async def _save_raw(owner, design_id, item_id, fid, raw):
+    """Asl rasmni ham saqlab qo'yadi — keyin qayta tayyorlash uchun (fonda)."""
+    try:
+        m2 = await bot.call("sendDocument", files={"document": ("asl.jpg", raw, "image/jpeg")},
+                            chat_id=str(owner), disable_notification="true", disable_content_type_detection="true")
+        await bot.safe_delete(owner, m2["message_id"])
+        d = store.designs.get(design_id)
+        _, it = store.find_item(d, item_id) if d else (None, None)
+        if it is not None and it.get("photo") == fid:
+            it["photo_raw"] = m2["document"]["file_id"]
+            store.save()
+    except Exception:  # noqa
+        pass
 
 
 async def admin_info(request):
