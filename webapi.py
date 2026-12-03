@@ -19,6 +19,9 @@ from tg import bot
 log = logging.getLogger("webapi")
 
 _img_locks: dict[str, asyncio.Lock] = {}
+# Bir vaqtda faqat 2 ta rasm yuklab olinib kichraytiriladi: katalog ochilganda 100+ rasm birdan
+# yuklanib, 512MB xotirani to'ldirib serverni o'chirib yubormasligi uchun.
+_img_sem = asyncio.Semaphore(2)
 
 
 # ---------------- sayt (brauzer) orqali kirish ----------------
@@ -168,12 +171,15 @@ async def img(request):
                 known = store.known_photo(fid)
                 if not known:
                     raise web.HTTPNotFound()
-                try:
-                    data = await bot.download(fid)
-                except Exception:  # noqa
-                    raise web.HTTPNotFound()
-                out = await asyncio.get_event_loop().run_in_executor(None, images.thumbnail, data, w)
+                async with _img_sem:
+                    try:
+                        data = await bot.download(fid)
+                    except Exception:  # noqa
+                        raise web.HTTPNotFound()
+                    out = await asyncio.get_event_loop().run_in_executor(None, images.thumbnail, data, w)
+                    del data
                 path.write_bytes(out)
+        _img_locks.pop(key, None)
     return web.FileResponse(path, headers={"Cache-Control": "public, max-age=604800"})
 
 

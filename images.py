@@ -16,6 +16,23 @@ except Exception:  # noqa
     pass
 
 SIZE = 1280
+
+# Xotira bo'shab, serverga qaytishi uchun (aks holda Python/Pillow xotirani ushlab qoladi va 512MB to'ladi)
+try:
+    import ctypes
+    _libc = ctypes.CDLL("libc.so.6")
+    _libc.mallopt(-8, 2)  # M_ARENA_MAX = 2: har bir oqim uchun alohida xotira maydoni ochilmasin
+except Exception:  # noqa
+    _libc = None
+
+
+def _trim():
+    gc.collect()
+    if _libc is not None:
+        try:
+            _libc.malloc_trim(0)
+        except Exception:  # noqa
+            pass
 _logo_cache = None
 
 
@@ -189,12 +206,15 @@ def process(data: bytes, logo: bool = True, label: list | None = None) -> bytes:
                 im = add_label(im, label)
             return to_jpeg(im)
         finally:
-            gc.collect()
+            _trim()
 
 
 def thumbnail(data: bytes, width: int) -> bytes:
     with _LIGHT:
-        return _thumbnail(data, width)
+        try:
+            return _thumbnail(data, width)
+        finally:
+            _trim()
 
 
 def _thumbnail(data: bytes, width: int) -> bytes:
