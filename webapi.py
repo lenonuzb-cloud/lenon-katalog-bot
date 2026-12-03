@@ -161,7 +161,7 @@ async def img(request):
         w = int(request.query.get("w", "800"))
     except ValueError:
         w = 800
-    w = max(120, min(w, 1280))
+    w = max(120, min(w, 2048))
     key = hashlib.sha1(f"{fid}:{w}".encode()).hexdigest()
     path = config.CACHE_DIR / f"{key}.jpg"
     if not path.exists():
@@ -180,7 +180,8 @@ async def img(request):
                     del data
                 path.write_bytes(out)
         _img_locks.pop(key, None)
-    return web.FileResponse(path, headers={"Cache-Control": "public, max-age=604800"})
+    return web.FileResponse(path, headers={"Cache-Control": "public, max-age=604800",
+                                           "Access-Control-Allow-Origin": "*"})
 
 
 async def admin_action(request):
