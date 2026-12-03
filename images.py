@@ -1,6 +1,8 @@
 """1-agent: rasmni tahrirlash (format, sifat).  2-agent: logo qo'yish.
 Shuningdek, zaxira usuli uchun jadvalni rasm qilib chizish."""
+import gc
 import io
+import threading
 import time
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageEnhance
@@ -169,19 +171,39 @@ def has_logo(im: Image.Image) -> bool:
     return 0.012 < r < 0.35  # juda ko'p tilla — bu mahsulotning o'z rangi, logo emas
 
 
+# Bepul serverda 512MB xotira bor: bir nechta katta rasmni bir vaqtda ishlash xotirani to'ldirib,
+# serverni o'chirib yuborardi. Shuning uchun og'ir rasm ishlari navbat bilan (bittadan) bajariladi.
+_HEAVY = threading.Lock()
+_LIGHT = threading.BoundedSemaphore(2)
+
+
 def process(data: bytes, logo: bool = True, label: list | None = None) -> bytes:
     """1 + 2-agent birga: format -> logo -> (mahsulot yozuvi) -> JPEG.
     Rasmda logo allaqachon bo'lsa — ustidan ikkinchisi qo'yilmaydi."""
-    im = fix_format(data)
-    if logo and not (config.LENONUZ and has_logo(im)):
-        im = add_logo(im)
-    if label:
-        im = add_label(im, label)
-    return to_jpeg(im)
+    with _HEAVY:
+        try:
+            im = fix_format(data)
+            if logo and not (config.LENONUZ and has_logo(im)):
+                im = add_logo(im)
+            if label:
+                im = add_label(im, label)
+            return to_jpeg(im)
+        finally:
+            gc.collect()
 
 
 def thumbnail(data: bytes, width: int) -> bytes:
-    im = Image.open(io.BytesIO(data)).convert("RGB")
+    with _LIGHT:
+        return _thumbnail(data, width)
+
+
+def _thumbnail(data: bytes, width: int) -> bytes:
+    im = Image.open(io.BytesIO(data))
+    try:
+        im.draft("RGB", (width * 2, width * 2))  # JPEG'ni kichik o'lchamda ochadi — xotira kam ketadi
+    except Exception:  # noqa
+        pass
+    im = im.convert("RGB")
     im.thumbnail((width, width), Image.LANCZOS)
     if config.LENONUZ:
         buf = io.BytesIO()
