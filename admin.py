@@ -84,7 +84,18 @@ def nabor_sections():
 
 def short(d):
     t = d["title"]
-    return t.replace("LENON ", "").replace("BODEN ", "B-") if len(t) > 14 else t
+    t = t.replace("LENON ", "").replace("BODEN ", "B-") if len(t) > 14 else t
+    if config.LENONUZ:
+        # bir bo'limda nomi bir xil jadvallar bo'lsa — tugmada kodini ham ko'rsatamiz (Kovri naqsh · 1993-A)
+        same = [x for x in store.designs_in(d["section"]) if x["title"] == d["title"]]
+        if len(same) > 1:
+            code = next((it.get("code") for c in d.get("categories", []) for it in c["items"] if it.get("code")), "")
+            if not code:
+                m = re.search(r"Kodi:\s*(\S+)", d.get("note") or "")
+                code = m.group(1) if m else ""
+            if code:
+                t = f"{t} · {code}"
+    return t
 
 
 # =====================================================================
