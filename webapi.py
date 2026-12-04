@@ -1,3 +1,4 @@
+import re
 """Katalog mini ilovasi uchun veb-server qismi (API va rasmlar)."""
 import asyncio
 import io
@@ -342,6 +343,20 @@ async def admin_photo(request):
     form = await request.post()
     design_id, item_id = form.get("design"), form.get("item")
     f = form.get("file")
+    url = (form.get("url") or "").strip()
+    if f is None and url:
+        # iBox rasmini server o'zi yuklab oladi (brauzer boshqa saytdan rasmni ololmaydi) — faqat iBox CDN
+        if not re.match(r"^https://cdn\.ibox\.io/[\w/.-]+\.(jpe?g|png|webp)$", url, re.I):
+            return web.json_response({"ok": False, "error": "Faqat iBox rasmi"}, status=400)
+        from aiohttp import ClientSession, ClientTimeout
+        async with ClientSession(timeout=ClientTimeout(total=60)) as s_:
+            async with s_.get(url) as r_:
+                if r_.status != 200:
+                    return web.json_response({"ok": False, "error": f"Rasm yuklanmadi ({r_.status})"}, status=400)
+                data_ = await r_.read()
+        class _F:  # noqa
+            file = io.BytesIO(data_)
+        f = _F()
     if design_id and not item_id and f is not None and hasattr(f, "file"):
         return await _design_photo(user, design_id, f.file.read(), form.get("replace") == "1")
     if not design_id or not item_id or f is None or not hasattr(f, "file"):
