@@ -461,7 +461,8 @@ async def make_pdf(design_id: str) -> tuple[bytes, str]:
         for c in d.get("categories", [])],
         "agents": [(a, store.settings["agents"].get(a, "")) for a in d.get("agents", [])]}
     pdf = await asyncio.get_event_loop().run_in_executor(
-        None, lambda: pdfgen.build(view, sec["title"], photos, cover, publisher.item_state))
+        None, lambda: pdfgen.build(view, sec["title"], photos, cover, publisher.item_state,
+                                   **({"flat": True, "per_page": 9} if config.LENONUZ else {})))
     name = "" + "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in d["title"]) + ".pdf"
     return pdf, name
 
@@ -609,7 +610,7 @@ _pdf_lock = asyncio.Lock()   # bir vaqtda bitta PDF (bepul serverda xotira kam)
 def _pdf_sig(d) -> str:
     agents = [(a, store.settings["agents"].get(a, "")) for a in d.get("agents", [])]
     return hashlib.md5(json.dumps({"c": d.get("categories"), "p": d.get("photos"), "t": d["title"], "a": agents,
-                                   "v": 4}, sort_keys=True, default=str).encode()).hexdigest()[:16]
+                                   "v": 5}, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 async def cached_pdf(did) -> tuple[bytes, str]:

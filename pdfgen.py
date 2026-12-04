@@ -320,13 +320,15 @@ def _back(agents):
 
 
 def build(design: dict, section_title: str, photos: dict, cover: bytes | None = None,
-          state_of=None) -> bytes:
-    """design — {"title", "categories", "agents": [(ism, username)]}; photos — {item_id: jpeg}"""
+          state_of=None, flat: bool = False, per_page: int = 16) -> bytes:
+    """design — {"title", "categories", "agents": [(ism, username)]}; photos — {item_id: jpeg}
+    flat=True — bo'limlarga ajratmasdan, hamma mahsulot ketma-ket (har sahifada per_page tadan)."""
     state_of = state_of or (lambda it: "")
     stamp = datetime.now(config.TZ).strftime("%d.%m.%Y")
     cats = [c for c in design["categories"] if c["items"]]
+    if flat and cats:
+        cats = [{"name": "Mahsulotlar", "items": [it for c in cats for it in c["items"]]}]
     total = sum(len(c["items"]) for c in cats)
-    per_page = 16
 
     toc, pno = [], 2
     for c in cats:
@@ -346,7 +348,11 @@ def build(design: dict, section_title: str, photos: dict, cover: bytes | None = 
             d = ImageDraw.Draw(im)
             y = _page_head(im, d, design["title"], c["name"], len(items), pi + 1 if parts > 1 else 0, page_no)
             aw, ah = W - 2 * M, H - 120 - y
-            g = _best_grid(len(chunk), aw, ah, gap) or (0, 4, (aw - 3 * gap) // 4, (aw - 3 * gap) // 4)
+            g = (_best_grid(per_page if per_page == 9 else len(chunk), aw, ah, gap)
+                 or (0, 4, (aw - 3 * gap) // 4, (aw - 3 * gap) // 4))
+            if per_page == 9:  # 3 x 3 to'r: oxirgi sahifada kam bo'lsa ham kartalar o'lchami bir xil
+                cw3 = (aw - 2 * gap) // 3
+                g = (0, 3, cw3, min(int(cw3 * 1.2), (ah - 2 * gap) // 3 - _text_h(cw3)))
             _, cols, cw, ph = g
             card_h = ph + _text_h(cw)
             rows = -(-len(chunk) // cols)
