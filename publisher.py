@@ -456,7 +456,31 @@ async def send_copy(design_id) -> list:
     tmp["msg"] = None
     await _post_new(tmp, "design", gid, -1)
     m = tmp.get("msg") or {}
-    return [x for x in [m.get("message_id")] + list(m.get("extra_ids") or []) if x]
+    ids = [x for x in [m.get("message_id")] + list(m.get("extra_ids") or []) if x]
+    pid = await _rasmlar_pdf(d, gid, m.get("message_id"))
+    return ids + ([pid] if pid else [])
+
+
+def _has_item_photos(d) -> bool:
+    return any(it.get("photo") for c in d.get("categories", []) for it in c["items"])
+
+
+async def _rasmlar_pdf(d, chat_id, reply_to=None):
+    """Post tagiga «Rasmlar» PDF fayli: har bir mahsulot rasmi bilan (mahsulotlarda rasm bo'lsa)."""
+    if not config.LENONUZ or not _has_item_photos(d):
+        return None
+    import webapi
+    try:
+        pdf, _ = await webapi.cached_pdf(d["id"])
+        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in d["title"].replace("LENON ", ""))
+        reply = {"message_id": reply_to, "allow_sending_without_reply": True} if reply_to else None
+        m = await bot.call("sendDocument", files={"document": (f"Rasmlar_{safe}.pdf", pdf, "application/pdf")},
+                           chat_id=str(chat_id), caption=f"🖼 Rasmlar — {d['title']}", disable_notification="true",
+                           **({"reply_parameters": reply} if reply else {}))
+        return m["message_id"]
+    except Exception as e:  # noqa
+        await _report(f"{d['title']}: «Rasmlar» PDF yuborilmadi", e)
+        return None
 
 
 async def send_preview(design_id, chat_id):
@@ -464,6 +488,7 @@ async def send_preview(design_id, chat_id):
     tmp = dict(store.designs[design_id])
     tmp["msg"] = None
     await _post_new(tmp, "design", chat_id, -1)
+    await _rasmlar_pdf(store.designs[design_id], chat_id, (tmp.get("msg") or {}).get("message_id"))
 
 
 # ---------------- jadval tagidagi PDF fayl ----------------
