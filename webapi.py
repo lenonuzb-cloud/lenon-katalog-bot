@@ -244,6 +244,9 @@ async def admin_action(request):
                 return web.json_response({"ok": False, "error": "Tovar belgilanmagan"}, status=400)
             if not rotation.start_post_all(user["id"], ids):
                 return web.json_response({"ok": False, "error": "Joylash allaqachon ketyapti — tugashini kuting"}, status=400)
+        elif a == "preview":
+            import publisher
+            await publisher.send_preview(body["design"], user["id"])
         elif a == "post_now":
             if not config.ROTATION:
                 return web.json_response({"ok": False, "error": "Bu guruhda ishlamaydi"}, status=400)

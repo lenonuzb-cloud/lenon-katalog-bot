@@ -459,6 +459,13 @@ async def send_copy(design_id) -> list:
     return [x for x in [m.get("message_id")] + list(m.get("extra_ids") or []) if x]
 
 
+async def send_preview(design_id, chat_id):
+    """Guruhga chiqadigan postni avval adminning o'z chatiga yuboradi (ko'rib chiqish uchun)."""
+    tmp = dict(store.designs[design_id])
+    tmp["msg"] = None
+    await _post_new(tmp, "design", chat_id, -1)
+
+
 # ---------------- jadval tagidagi PDF fayl ----------------
 async def _post_pdf(d, gid, thread):
     import webapi

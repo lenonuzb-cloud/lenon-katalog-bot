@@ -739,10 +739,11 @@ function renderTable(){
                      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost" style="flex:1" id="rename">🔤 Nomini o'zgartirish</button>${CAT.rotation?`<button class="btn ghost" style="flex:1" id="moved">📂 Bo'limini o'zgartirish</button>`:""}<button class="btn ghost" style="flex:1;color:var(--red)" id="deld">🗑 Dizaynni o'chirish</button></div>`;
   }
   if (d.link) h += `<button class="btn ghost addbtn" id="openpost">↗️ Guruhdagi postni ochish</button>`;
-  if (ADMIN && CAT.rotation && sec.kind==="design") h += `<button class="btn addbtn" id="postnow">✅ Kanalga joylash</button>
+  if (ADMIN && CAT.rotation && sec.kind==="design") h += `<button class="btn ghost addbtn" id="preview">👀 Avval o'zimga yuborib ko'rish</button><button class="btn addbtn" id="postnow">✅ Kanalga joylash</button>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost" style="flex:1" id="t_pdf">📄 PDF</button><button class="btn ghost" style="flex:1" id="t_ph">🖼 Rasmlar</button></div>`;
   m.innerHTML = h;
   bindPhotoButtons(d);
+  const pv = $("#preview"); if (pv) pv.onclick = () => act({action:"preview", design:d.id}, "👀 Bot chatingizga yuborildi — ko'rib chiqing");
   const pn = $("#postnow"); if (pn) pn.onclick = () => confirmDo(`«${d.title}» guruhga hozir joylansinmi?`, () => act({action:"post_now", design:d.id}, "Joylandi va navbat oxiriga o'tdi"));
   const tp = $("#t_pdf"); if (tp) tp.onclick = () => exportPdf(d);
   const tf = $("#t_ph"); if (tf) tf.onclick = () => exportPhotos(d);
