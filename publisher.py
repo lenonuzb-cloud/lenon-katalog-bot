@@ -469,6 +469,9 @@ async def _rasmlar_pdf(d, chat_id, reply_to=None):
     """Post tagiga «Rasmlar» PDF fayli: har bir mahsulot rasmi bilan (mahsulotlarda rasm bo'lsa)."""
     if not config.LENONUZ or not _has_item_photos(d):
         return None
+    # faqat tanlangan bo'limlarda (hozircha — Melamin)
+    if d.get("section") not in (store.settings.get("rasmlar_pdf_sections") or ["melamin"]):
+        return None
     import webapi
     try:
         pdf, _ = await webapi.cached_pdf(d["id"])
