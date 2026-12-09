@@ -1,6 +1,7 @@
 """Vaqtinchalik: dizayn mahsulot rasmlarini (yozuvli) kod bilan JSON qilib berish — iBox'ga yuklash uchun.
 Kalit bilan himoyalangan (kodda faqat kalitning xeshi turadi)."""
 import base64
+import json
 import hashlib
 import hmac
 import re
@@ -120,3 +121,55 @@ async def narx_yangila(request):
                               + (" BODEN o'zgarishlari Muhokamaga e'lon qilindi." if posted else ""))
     return web.json_response({"done": done, "designs": len(touched), "posted": posted,
                               "boden": sum(len(v) for v in bod.values())}, headers=cors)
+
+
+async def holat(request):
+    """Qoldiq bo'yicha belgilash: {changes:[{did, iid, in_stock}]} — ops.set_stock orqali
+    (guruh postlari yangilanadi, Muhokamaga odatdagi «Katalog yangilandi» xabari boradi)."""
+    import ops
+    cors = {"Access-Control-Allow-Origin": "*"}
+    if not _ok(request.query.get("k", "")):
+        return web.json_response({"error": "forbidden"}, status=403, headers=cors)
+    body = json.loads(await request.text())
+    done = 0
+    for ch in body.get("changes", []):
+        try:
+            if ops.set_stock(ch["did"], ch.get("iid"), bool(ch.get("in_stock"))):
+                done += 1
+        except Exception:  # noqa
+            pass
+    return web.json_response({"done": done}, headers=cors)
+
+
+async def dizayn(request):
+    """Dizayn jadvalini yaratish/to'ldirish: {section, title, items:[{name, code, price, category, in_stock}]}.
+    Bor dizayn bo'lsa — yo'q mahsulotlar qo'shiladi, borlariga tegilmaydi."""
+    import publisher
+    cors = {"Access-Control-Allow-Origin": "*"}
+    if not _ok(request.query.get("k", "")):
+        return web.json_response({"error": "forbidden"}, status=403, headers=cors)
+    body = json.loads(await request.text())
+    sec, title = body["section"], body["title"].strip()
+    d = next((x for x in store.designs.values() if not x.get("deleted") and x["section"] == sec
+              and _n(x["title"]) == _n(title)), None)
+    created = False
+    if not d:
+        did = store.add_design(sec, title, log_event=False, mark_new=False)
+        d = store.designs[did]
+        created = True
+    have = {(_n(it["name"]), _n(it.get("code"))) for c in d["categories"] for it in c["items"]}
+    added = 0
+    for r in body.get("items", []):
+        if (_n(r["name"]), _n(r.get("code"))) in have:
+            continue
+        price = str(r.get("price", "")).strip()
+        if price and not price.endswith("$"):
+            price += "$"
+        it = store.add_item(d, r.get("category") or "Asosiy", r["name"], r.get("code", ""), price, log_event=False)
+        it["new_until"] = 0
+        if r.get("in_stock") is False:
+            it["in_stock"] = False
+        added += 1
+    store.save()
+    publisher.queue_update(d["id"], delay=3)
+    return web.json_response({"did": d["id"], "title": d["title"], "created": created, "added": added}, headers=cors)
